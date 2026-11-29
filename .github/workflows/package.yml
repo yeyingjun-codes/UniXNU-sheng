@@ -124,7 +124,22 @@ jobs:
           PY
       - name: fetch Wi-Fi sources
         working-directory: device
-        run: bash drivers/Ath12kWifi/tools/fetch-sources.sh
+        run: |
+          python3 - <<'PY'
+          import json, pathlib, subprocess
+          root = pathlib.Path('drivers/Ath12kWifi')
+          lock = json.loads((root / 'tools/source-lock.json').read_text())
+          for name in ('linux', 'freebsd'):
+              source = lock[name]
+              target = root / 'deps' / name
+              if not target.is_dir():
+                  subprocess.run(['git', 'init', '-q', str(target)], check=True)
+                  subprocess.run(['git', '-C', str(target), 'remote', 'add', 'origin', source['url']], check=True)
+              subprocess.run(['git', '-C', str(target), 'fetch', '--depth', '1', '--filter=blob:none', 'origin', source['commit']], check=True)
+              subprocess.run(['git', '-C', str(target), 'checkout', '-q', '--detach', source['commit']], check=True)
+              subprocess.run(['git', '-C', str(target), 'sparse-checkout', 'set', '--no-cone', *source['paths']], check=True)
+          PY
+          bash drivers/Ath12kWifi/tools/fetch-sources.sh
       - name: package
         working-directory: device
         env:
