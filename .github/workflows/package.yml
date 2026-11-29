@@ -149,9 +149,6 @@ jobs:
       - name: prepare firmware inputs
         working-directory: device
         run: python3 scripts/extract-files.py
-      - name: align startup failure context
-        working-directory: device
-        run: python3 scripts/fix-startup-failure-context.py
       - name: package
         working-directory: device
         env:
