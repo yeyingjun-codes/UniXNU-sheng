@@ -122,6 +122,9 @@ jobs:
           if not path.is_file() and os.environ['INIT_DATA'] != 'true':
               raise SystemExit('No saved seed. Supply the ORIGINAL seed for an existing installation, or select init_data for a FIRST installation')
           PY
+      - name: fetch Wi-Fi sources
+        working-directory: device
+        run: bash drivers/Ath12kWifi/tools/fetch-sources.sh
       - name: package
         working-directory: device
         env:
