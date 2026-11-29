@@ -143,6 +143,9 @@ jobs:
       - name: prepare firmware inputs
         working-directory: device
         run: python3 scripts/extract-files.py
+      - name: align merged startup checkpoints
+        working-directory: device
+        run: python3 scripts/fix-startup-patch-context.py
       - name: package
         working-directory: device
         env:
