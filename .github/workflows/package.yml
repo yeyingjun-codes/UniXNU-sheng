@@ -135,7 +135,13 @@ jobs:
               if not target.is_dir():
                   subprocess.run(['git', 'init', '-q', str(target)], check=True)
                   subprocess.run(['git', '-C', str(target), 'remote', 'add', 'origin', source['url']], check=True)
-              subprocess.run(['git', '-C', str(target), 'fetch', '--depth', '1', '--filter=blob:none', 'origin', source['commit']], check=True)
+              for attempt in range(3):
+                  result = subprocess.run(['git', '-C', str(target), 'fetch', '--depth', '1', '--filter=blob:none', 'origin', source['commit']])
+                  if result.returncode == 0:
+                      break
+                  if attempt == 2:
+                      result.check_returncode()
+                  print('Locked source fetch retry', attempt + 1, flush=True)
               subprocess.run(['git', '-C', str(target), 'checkout', '-q', '--detach', source['commit']], check=True)
               subprocess.run(['git', '-C', str(target), 'sparse-checkout', 'set', '--no-cone', *source['paths']], check=True)
           PY
