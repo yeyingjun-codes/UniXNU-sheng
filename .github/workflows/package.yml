@@ -140,6 +140,9 @@ jobs:
               subprocess.run(['git', '-C', str(target), 'sparse-checkout', 'set', '--no-cone', *source['paths']], check=True)
           PY
           bash drivers/Ath12kWifi/tools/fetch-sources.sh
+      - name: prepare firmware inputs
+        working-directory: device
+        run: python3 scripts/extract-files.py
       - name: package
         working-directory: device
         env:
