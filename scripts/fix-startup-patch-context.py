@@ -5,7 +5,7 @@ p = Path('../UniXNU/patches/xnu-12377/zzz-boot-progress.patch')
 s = p.read_text()
 start = s.index('@@ -9113,12 +9117,23 @@ load_init_program(proc_t p)')
 end = s.index('@@ -9647,6 +9662,7 @@ process_signature', start)
-block = '''@@ -9113,12 +9113,17 @@ load_init_program(proc_t p)
+block = '''@@ -9113,12 +9113,16 @@ load_init_program(proc_t p)
  	    VM_MAP_KERNEL_FLAGS_ANYWHERE());
  	user_addr_t init_envp = USER_ADDR_NULL;
  #if defined(XNU_OWNER_CACHE_MOUNT) && XNU_OWNER_CACHE_MOUNT
