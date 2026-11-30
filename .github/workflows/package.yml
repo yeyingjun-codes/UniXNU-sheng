@@ -160,7 +160,7 @@ jobs:
               'RamBlock': 'build modules must contain RamBlock/NativeRamBlock.cpp',
               'QcomGeniSpi': 'build modules must contain QcomGeniSpi/GeniSpi.h',
           }
-          roots = [pathlib.Path('.cache/feeds')]
+          roots = [pathlib.Path('out/feeds')]
           for name, why in required.items():
               matches = [p for root in roots if root.exists() for p in root.rglob(name) if p.is_dir()]
               print(name, [str(p) for p in matches])
