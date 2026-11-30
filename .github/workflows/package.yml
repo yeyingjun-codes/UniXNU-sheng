@@ -152,7 +152,22 @@ jobs:
       - name: verify selected component sources
         working-directory: UniXNU
         run: |
-          python3 unixnu fetch -D ../device sm8550 RamBlock QcomGeniSpi IOStorageFamily IOHIDFamily
+          python3 unixnu fetch -D ../device sm8550 IOStorageFamily IOHIDFamily
+          python3 - <<'PY'
+          import json, pathlib, subprocess
+          device = pathlib.Path('../device')
+          specs = {
+              'RamBlock': ('https://github.com/UniXNU/RamBlock.git', '00a6e5dd6bb1709e817e13daec7986308cfb6d0f'),
+              'QcomGeniSpi': ('https://github.com/UniXNU/QcomGeniSpi.git', 'eac47baefe6a5d2368a70351e6ad1b6361bedbe2'),
+          }
+          for name, (url, commit) in specs.items():
+              target = pathlib.Path('out/feeds') / (name + '-' + commit[:8])
+              if not (target / '.git').is_dir():
+                  subprocess.run(['git', 'clone', '--filter=blob:none', '--no-checkout', url, str(target)], check=True)
+              subprocess.run(['git', '-C', str(target), 'fetch', '--depth', '1', 'origin', commit], check=True)
+              subprocess.run(['git', '-C', str(target), 'checkout', '-q', '--detach', commit], check=True)
+              print(name, target, commit, flush=True)
+          PY
           python3 unixnu status --json -D ../device
           python3 - <<'PY'
           import pathlib
@@ -175,7 +190,9 @@ jobs:
           INIT_DATA: ${{ inputs.init_data }}
           OS_PROFILE: ${{ inputs.os }}
         run: |
-          args=(--os "$OS_PROFILE" --uefi ../uefi-sheng)
+          args=(--os "$OS_PROFILE" --uefi ../uefi-sheng \
+            --local-module RamBlock=../UniXNU/out/feeds/RamBlock-00a6e5dd \
+            --local-module QcomGeniSpi=../UniXNU/out/feeds/QcomGeniSpi-eac47bae)
           if [ "$OS_PROFILE" = 27 ] && [ "$INIT_DATA" = true ]; then
             args+=(--init-data)
           fi
