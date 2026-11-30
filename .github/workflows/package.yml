@@ -177,7 +177,7 @@ jobs:
           }
           roots = [pathlib.Path('out/feeds')]
           for name, why in required.items():
-              matches = [p for root in roots if root.exists() for p in root.rglob(name) if p.is_dir()]
+              matches = [p for root in roots if root.exists() for p in root.rglob(name + '*') if p.is_dir()]
               print(name, [str(p) for p in matches])
               if not any((p / ('NativeRamBlock.cpp' if name == 'RamBlock' else 'GeniSpi.h')).is_file() for p in matches):
                   raise SystemExit(why)
