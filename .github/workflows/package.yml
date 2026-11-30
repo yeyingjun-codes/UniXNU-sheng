@@ -152,6 +152,10 @@ jobs:
       - name: verify selected component sources
         working-directory: UniXNU
         run: |
+          git submodule update --init --recursive -- drivers/RamBlock drivers/QcomGeniSpi
+          git submodule status -- drivers/RamBlock drivers/QcomGeniSpi
+          test -f drivers/RamBlock/NativeRamBlock.cpp
+          test -f drivers/QcomGeniSpi/GeniSpi.h
           python3 unixnu fetch -D ../device sm8550 IOStorageFamily IOHIDFamily
           python3 - <<'PY'
           import json, pathlib, subprocess
