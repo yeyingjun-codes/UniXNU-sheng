@@ -1,7 +1,7 @@
 From 8de379d396e270d914bd1e158427e2e334f149fa Mon Sep 17 00:00:00 2001
 From: yeyingjun-codes <1115491859@qq.com>
 Date: Tue, 1 Dec 2026 21:13:39 +0800
-Subject: [PATCH 1/3] fix: place expanded native image after retained data
+Subject: [PATCH 1/4] fix: place expanded native image after retained data
 
 ---
  fileset_layout.py      | 46 ++++++++++++++++++++++++-----
@@ -175,7 +175,7 @@ index 79f137c..3f6d7e9 100644
 From 236e996ac3b1a18b5893a134794d6241150d4b0b Mon Sep 17 00:00:00 2001
 From: yeyingjun-codes <1115491859@qq.com>
 Date: Tue, 1 Dec 2026 21:51:00 +0800
-Subject: [PATCH 2/3] test: cover expanded layout and retained-data collision
+Subject: [PATCH 2/4] test: cover expanded layout and retained-data collision
 
 ---
  fileset_layout.py      |  4 ++--
@@ -240,7 +240,7 @@ index 3f6d7e9..c44ec16 100644
 From a4de5190b7308ac77b8db2549e43facd75162125 Mon Sep 17 00:00:00 2001
 From: yeyingjun-codes <1115491859@qq.com>
 Date: Tue, 1 Dec 2026 21:56:18 +0800
-Subject: [PATCH 3/3] docs: explain expanded native root mappings
+Subject: [PATCH 3/4] docs: explain expanded native root mappings
 
 ---
  fileset_layout.py | 7 +++++--
@@ -267,6 +267,54 @@ index 60687cb..d0bc4db 100644
          native_link = self.segment('__LINKEDIT')
          self.roots['__NATIVE_LINKEDIT'] = dict(native_link, name='__NATIVE_LINKEDIT',
                                                  va=self.placements['__LINKEDIT'],
+-- 
+2.55.0.windows.3
+
+
+From f4502926876e487012c755dd77f5276ec9bdeedc Mon Sep 17 00:00:00 2001
+From: yeyingjun-codes <1115491859@qq.com>
+Date: Tue, 1 Dec 2026 22:09:09 +0800
+Subject: [PATCH 4/4] test: verify emitted native data and BSS
+
+---
+ test_fileset_layout.py | 24 ++++++++++++++++++++++++
+ 1 file changed, 24 insertions(+)
+
+diff --git a/test_fileset_layout.py b/test_fileset_layout.py
+index c44ec16..436c0be 100644
+--- a/test_fileset_layout.py
++++ b/test_fileset_layout.py
+@@ -211,6 +211,30 @@ class ExpandedDataTests(unittest.TestCase):
+         with self.assertRaisesRegex(ValueError, 'collide with retained collection data'):
+             Layout(cache, native, None)
+ 
++    def test_segmented_emit_preserves_native_data_and_zeroes_bss(self):
++        from fileset_segmented import SegmentedEmit
++        cache, native, _ = self.fixture()
++        data = bytearray(0xc58000)
++        native.data = bytes(data)
++        native.sections = [dict(segment='__DATA', name='__data', va=native.base, size=0x224000)]
++        for s in native.segments:
++            if s['name'] == '__TEXT':
++                native.data = bytes(0x228000) + native.data
++        data_offset = next(s['fileoff'] for s in native.segments if s['name'] == '__DATA')
++        marker = b'native-data-marker'
++        native.data = native.data[:data_offset] + marker + native.data[data_offset + len(marker):]
++        emit = SegmentedEmit.__new__(SegmentedEmit)
++        emit.cache, emit.native, emit.closure = cache, native, None
++        emit.data = bytearray(cache.data)
++        emit.report = {}
++        emit.place_kernel()
++        at = emit.layout.placements['__DATA'] - cache.base
++        self.assertEqual(emit.data[at:at + len(marker)], marker)
++        self.assertEqual(emit.data[at + 0x58000:at + 0x224000], bytes(0x1cc000))
++        old_retained = 0xfffffe000ba1c000 - cache.base
++        self.assertEqual(emit.data[old_retained:old_retained + 16], bytes(16))
++        self.assertEqual(emit.layout.roots['__NATIVE_DATA']['fileoff'], at)
++
+     def test_retained_kext_addresses_are_not_moved(self):
+         cache, native, _ = self.fixture()
+         layout = Layout(cache, native, None)
 -- 
 2.55.0.windows.3
 
