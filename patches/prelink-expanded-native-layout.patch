@@ -1,0 +1,173 @@
+From 8de379d396e270d914bd1e158427e2e334f149fa Mon Sep 17 00:00:00 2001
+From: yeyingjun-codes <1115491859@qq.com>
+Date: Tue, 1 Dec 2026 21:13:39 +0800
+Subject: [PATCH] fix: place expanded native image after retained data
+
+---
+ fileset_layout.py      | 46 ++++++++++++++++++++++++-----
+ test_fileset_layout.py | 67 ++++++++++++++++++++++++++++++++++++++++++
+ 2 files changed, 105 insertions(+), 8 deletions(-)
+
+diff --git a/fileset_layout.py b/fileset_layout.py
+index 384818e..dfee02d 100644
+--- a/fileset_layout.py
++++ b/fileset_layout.py
+@@ -111,31 +111,61 @@ class Layout:
+         code_end = self.end('__KLD')
+         # The old kernel boot segment and prelink XML are replaceable, provided
+         # no retained kext uses them. Move XML into its own mapping below.
+-        if code_end > self.roots['__DATA']['va']:
+-            raise ValueError('Native code would collide with collection data')
+         self.roots.pop('__TEXT_BOOT_EXEC', None)
+-        code['size'] = code['filesize'] = code_end - code['va']
+-        self.reserve('__DATA', self.roots['__DATA']['va'])
++        info = self.roots.pop('__PRELINK_INFO')
++        # Native code replaces the old kernel's tail. The retained kexts' data
++        # lives in the same root mapping, immediately above their original
++        # addresses; moving the root start must preserve that whole span.
++        # Otherwise a larger native image can be rejected while the old boot
++        # code and XML still occupy space which the loader may replace.
++        data = self.roots['__DATA']
++        data['va'] = align(code_end)
++        data['fileoff'] = data['va'] - self.cache.base
++        data['size'] = data['filesize'] = self.roots['__LINKEDIT']['va'] - data['va']
++        if data['size'] < 0:
++            raise ValueError('Native code would collide with retained collection data')
++        code['size'] = code['filesize'] = data['va'] - code['va']
+         link = self.roots['__LINKEDIT']
+         for name in ('__LINKINFO', '__LINKEDIT'):
+-            self.reserve(name, self.allocate(self.segment(name)['size']))
++            segment = self.segment(name)
++            address = self.allocate(segment['size'])
++            self.reserve(name, address)
++            if name == '__LINKINFO':
++                self.roots[name] = dict(segment, va=address, fileoff=address-cache.base,
++                                        filesize=segment['size'])
+         link['size'] = link['filesize'] = self.cursor - link['fileoff']
++        # Root LINKEDIT is the collection-wide table. Native LINKEDIT is a
++        # separate emitted mapping, followed by its regenerated tables.
++        native_link = self.segment('__LINKEDIT')
++        self.roots['__NATIVE_LINKEDIT'] = dict(native_link, name='__NATIVE_LINKEDIT',
++                                                va=self.placements['__LINKEDIT'],
++                                                fileoff=self.placements['__LINKEDIT']-cache.base,
++                                                filesize=self.cursor-(self.placements['__LINKEDIT']-cache.base))
+         # Reserve enough root-linkedit space for new starts/fixups tables. This
+         # is derived from site counts, not a bound tied to one release.
+         fixup_count = len(cache.fixups()) + len(native.fixups())
+         self.table_begin = self.cursor
+         self.allocate(align(fixup_count * 2 + len(native.function_starts()) * 10 + 0x10000))
+         self.table_end = self.cursor
+-        link['size'] = link['filesize'] = self.cursor - link['fileoff']
+-        info = self.roots['__PRELINK_INFO']
+         info['va'] = self.allocate(info['size'])
+         info['fileoff'] = info['va'] - cache.base
++        self.roots['__PRELINK_INFO'] = info
+         for name in ('__KLDDATA', '__BOOTDATA'):
+             segment = self.segment(name)
+             address = self.allocate(segment['size'])
+             self.reserve(name, address)
+             self.roots[name] = dict(segment, va=address, fileoff=address-cache.base,
+                                     filesize=segment['size'])
++        # Native writable data replaces the old kernel data, not retained kext
++        # data which shares the original root __DATA mapping. Give it a new
++        # mapping after the retained range; its file-backed bytes are copied by
++        # place_kernel and its BSS is explicitly zeroed there.
++        native_data = self.segment('__DATA')
++        address = self.allocate(native_data['size'])
++        self.reserve('__DATA', address)
++        self.roots['__NATIVE_DATA'] = dict(native_data, name='__NATIVE_DATA',
++                                            va=address, fileoff=address-cache.base,
++                                            filesize=native_data['filesize'])
+         # Zero-sized markers have distinct semantics even when their old
+         # addresses alias a real segment. Relocate them by section ordinal.
+         for segment in native.segments:
+@@ -145,8 +175,8 @@ class Layout:
+                 raise ValueError(f'Unclassified native segment {segment["name"]}')
+             address = self.end('__DATA') if segment['name'] == '__PRELINK_DATA' else self.end('__KLD')
+             self.reserve(segment['name'], address)
+-        self.size = self.cursor
+         self.validate()
++        self.size = self.cursor
+ 
+     def segment(self, name):
+         return next(s for s in self.native.segments if s['name'] == name)
+diff --git a/test_fileset_layout.py b/test_fileset_layout.py
+index 79f137c..3f6d7e9 100644
+--- a/test_fileset_layout.py
++++ b/test_fileset_layout.py
+@@ -153,5 +153,72 @@ class TextPlacementTests(unittest.TestCase):
+         with self.assertRaisesRegex(ValueError, 'No room'):
+             layout.hole('__PRELINK_TEXT', layout.used('__TEXT'))
+ 
++class ExpandedDataTests(unittest.TestCase):
++    """Growing native code moves only replaceable root mappings, never retained kext VAs."""
++    BASE = 0xfffffe0007000000
++
++    def fixture(self, native_size=0xbf4000, retained_data=True):
++        roots = {}
++        for name, address, size in [
++                ('__TEXT', 0x7004000, 0x8000), ('__PRELINK_TEXT', 0x700c000, 0xdd8000),
++                ('__DATA_CONST', 0x7de4000, 0x6d0000), ('__TEXT_EXEC', 0x8500000, 0x30b8000),
++                ('__TEXT_BOOT_EXEC', 0xb5b8000, 0x8000), ('__PRELINK_INFO', 0xb5c0000, 0x274000),
++                ('__DATA', 0xb834000, 0x35c000), ('__LINKEDIT', 0xbb90000, 0xc8000)]:
++            va = 0xfffffe0000000000 + address
++            roots[name] = dict(name=name, va=va, size=size, fileoff=address, filesize=size)
++        va = self.BASE + 0xbc58000
++        occupied = [(0xfffffe0008500000, 0xfffffe000acb0b00),
++                    (0xfffffe0007de4000 + 0x15c000 + 0x4000, 0xfffffe00084b4000)]
++        if retained_data:
++            occupied += [(0xfffffe000ba1c000, 0xfffffe000bb8d0e0)]
++        cache = SimpleNamespace(data=bytes(roots['__LINKEDIT']['fileoff']), base=self.BASE,
++                                segments=list(roots.values()), entries={'kept.kext': (0, 0)}, fixups=lambda: [])
++        import kc_image
++        original_image = kc_image.Image
++        kc_image.Image = lambda *args: SimpleNamespace(segments=[
++            dict(name='__TEXT_EXEC' if begin == 0xfffffe0008500000 else
++                 '__DATA' if begin == 0xfffffe000ba1c000 else '__DATA_CONST',
++                 va=begin, size=end-begin, filesize=end-begin)
++            for begin, end in occupied])
++        native = SimpleNamespace(base=va, fixups=lambda: [], function_starts=lambda: [], segments=[
++            dict(name='__TEXT', va=va, size=0x228000, filesize=0x228000, fileoff=0),
++            dict(name='__DATA_CONST', va=va, size=0x15c000, filesize=0x15c000, fileoff=0),
++            dict(name='__LASTDATA_CONST', va=va, size=0x4000, filesize=0x4000, fileoff=0),
++            dict(name='__TEXT_EXEC', va=va, size=native_size, filesize=native_size, fileoff=0),
++            dict(name='__KLD', va=va, size=0x4000, filesize=0x4000, fileoff=0),
++            dict(name='__LAST', va=va, size=0, filesize=0, fileoff=0),
++            dict(name='__KLDDATA', va=va, size=0x8000, filesize=0x8000, fileoff=0),
++            dict(name='__DATA', va=va, size=0x224000, filesize=0x58000, fileoff=0),
++            dict(name='__BOOTDATA', va=va, size=0xd4000, filesize=0xd4000, fileoff=0),
++            dict(name='__LINKINFO', va=va, size=0x48000, filesize=0x48000, fileoff=0),
++            dict(name='__LINKEDIT', va=va, size=0xa60000, filesize=0xa60000, fileoff=0),
++        ])
++        for segment in native.segments:
++            segment['command_offset'] = 0
++        kc_image.Image = lambda *args: SimpleNamespace(segments=[
++            dict(name='__TEXT_EXEC' if begin == 0xfffffe0008500000 else
++                 '__DATA' if begin == 0xfffffe000ba1c000 else '__DATA_CONST',
++                 va=begin, size=end-begin, filesize=end-begin)
++            for begin, end in occupied])
++        return cache, native, roots
++
++    def test_expanded_root_preserves_native_data_and_retained_data(self):
++        cache, native, roots = self.fixture()
++        layout = Layout(cache, native, None)
++        self.assertGreaterEqual(layout.placements['__DATA'], 0xfffffe000bc58000)
++        self.assertEqual(layout.roots['__DATA']['va'], 0xfffffe000b8ac000)
++        self.assertEqual(layout.roots['__TEXT_EXEC']['size'], 0x33ac000)
++        self.assertEqual(layout.roots['__DATA']['size'], 0x2e4000)
++        self.assertEqual(layout.end('__DATA'), layout.placements['__DATA'] + 0x224000)
++        self.assertEqual(layout.roots['__LINKEDIT']['va'], 0xfffffe000bb90000)
++
++    def test_retained_kext_addresses_are_not_moved(self):
++        cache, native, _ = self.fixture()
++        layout = Layout(cache, native, None)
++        self.assertIn((0xfffffe000ba1c000, 0xfffffe000bb8d0e0), layout.occupied)
++        self.assertGreaterEqual(layout.roots['__NATIVE_DATA']['va'], 0xfffffe000bb90000)
++        self.assertEqual(layout.roots['__NATIVE_DATA']['fileoff'],
++                         layout.roots['__NATIVE_DATA']['va'] - self.BASE)
++
+ if __name__ == '__main__':
+     unittest.main()
+-- 
+2.55.0.windows.3
+

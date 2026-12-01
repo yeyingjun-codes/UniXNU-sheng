@@ -146,6 +146,14 @@ jobs:
               subprocess.run(['git', '-C', str(target), 'sparse-checkout', 'set', '--no-cone', *source['paths']], check=True)
           PY
           bash drivers/Ath12kWifi/tools/fetch-sources.sh
+      - name: select prelink layout fix
+        working-directory: UniXNU
+        run: |
+          git submodule update --init kits/XnuPrelink
+          test "$(git -C kits/XnuPrelink rev-parse HEAD)" = 34c80648e10bb08c13c44502e165fab37342049f
+          git -C kits/XnuPrelink apply --check ../device/patches/prelink-expanded-native-layout.patch
+          git -C kits/XnuPrelink apply ../device/patches/prelink-expanded-native-layout.patch
+          python3 -m unittest discover -s kits/XnuPrelink -p 'test_*.py'
       - name: prepare firmware inputs
         working-directory: device
         run: python3 scripts/extract-files.py
