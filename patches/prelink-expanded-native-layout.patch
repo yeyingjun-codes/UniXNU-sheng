@@ -1,7 +1,7 @@
 From 8de379d396e270d914bd1e158427e2e334f149fa Mon Sep 17 00:00:00 2001
 From: yeyingjun-codes <1115491859@qq.com>
 Date: Tue, 1 Dec 2026 21:13:39 +0800
-Subject: [PATCH] fix: place expanded native image after retained data
+Subject: [PATCH 1/2] fix: place expanded native image after retained data
 
 ---
  fileset_layout.py      | 46 ++++++++++++++++++++++++-----
@@ -168,6 +168,71 @@ index 79f137c..3f6d7e9 100644
 +
  if __name__ == '__main__':
      unittest.main()
+-- 
+2.55.0.windows.3
+
+
+From 236e996ac3b1a18b5893a134794d6241150d4b0b Mon Sep 17 00:00:00 2001
+From: yeyingjun-codes <1115491859@qq.com>
+Date: Tue, 1 Dec 2026 21:51:00 +0800
+Subject: [PATCH 2/2] test: cover expanded layout and retained-data collision
+
+---
+ fileset_layout.py      |  4 ++--
+ test_fileset_layout.py | 11 +++++------
+ 2 files changed, 7 insertions(+), 8 deletions(-)
+
+diff --git a/fileset_layout.py b/fileset_layout.py
+index dfee02d..60687cb 100644
+--- a/fileset_layout.py
++++ b/fileset_layout.py
+@@ -134,8 +134,8 @@ class Layout:
+                 self.roots[name] = dict(segment, va=address, fileoff=address-cache.base,
+                                         filesize=segment['size'])
+         link['size'] = link['filesize'] = self.cursor - link['fileoff']
+-        # Root LINKEDIT is the collection-wide table. Native LINKEDIT is a
+-        # separate emitted mapping, followed by its regenerated tables.
++        # The collection-wide LINKEDIT covers the emitted native linkedit;
++        # native writable data still needs a separate mapping below.
+         native_link = self.segment('__LINKEDIT')
+         self.roots['__NATIVE_LINKEDIT'] = dict(native_link, name='__NATIVE_LINKEDIT',
+                                                 va=self.placements['__LINKEDIT'],
+diff --git a/test_fileset_layout.py b/test_fileset_layout.py
+index 3f6d7e9..c44ec16 100644
+--- a/test_fileset_layout.py
++++ b/test_fileset_layout.py
+@@ -174,7 +174,6 @@ class ExpandedDataTests(unittest.TestCase):
+         cache = SimpleNamespace(data=bytes(roots['__LINKEDIT']['fileoff']), base=self.BASE,
+                                 segments=list(roots.values()), entries={'kept.kext': (0, 0)}, fixups=lambda: [])
+         import kc_image
+-        original_image = kc_image.Image
+         kc_image.Image = lambda *args: SimpleNamespace(segments=[
+             dict(name='__TEXT_EXEC' if begin == 0xfffffe0008500000 else
+                  '__DATA' if begin == 0xfffffe000ba1c000 else '__DATA_CONST',
+@@ -195,11 +194,6 @@ class ExpandedDataTests(unittest.TestCase):
+         ])
+         for segment in native.segments:
+             segment['command_offset'] = 0
+-        kc_image.Image = lambda *args: SimpleNamespace(segments=[
+-            dict(name='__TEXT_EXEC' if begin == 0xfffffe0008500000 else
+-                 '__DATA' if begin == 0xfffffe000ba1c000 else '__DATA_CONST',
+-                 va=begin, size=end-begin, filesize=end-begin)
+-            for begin, end in occupied])
+         return cache, native, roots
+ 
+     def test_expanded_root_preserves_native_data_and_retained_data(self):
+@@ -212,6 +206,11 @@ class ExpandedDataTests(unittest.TestCase):
+         self.assertEqual(layout.end('__DATA'), layout.placements['__DATA'] + 0x224000)
+         self.assertEqual(layout.roots['__LINKEDIT']['va'], 0xfffffe000bb90000)
+ 
++    def test_native_data_cannot_overlap_retained_data(self):
++        cache, native, _ = self.fixture(native_size=0x1100000)
++        with self.assertRaisesRegex(ValueError, 'collide with retained collection data'):
++            Layout(cache, native, None)
++
+     def test_retained_kext_addresses_are_not_moved(self):
+         cache, native, _ = self.fixture()
+         layout = Layout(cache, native, None)
 -- 
 2.55.0.windows.3
 
