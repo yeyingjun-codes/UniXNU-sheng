@@ -25,5 +25,5 @@ sheng-startup-failure-log.patch
 sheng-process-exit-log.patch
 sheng-platform-sleep.patch
 packed-seed-memory-release.patch
-os:cssha-digest-time.patch
-os:gpupool-device-pager-close.patch
+cssha-digest-time.patch
+gpupool-device-pager-close.patch
