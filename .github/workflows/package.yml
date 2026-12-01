@@ -207,6 +207,10 @@ jobs:
           fi
           if ! scripts/package.sh "${args[@]}"; then
             out=../UniXNU/out/sheng/ipados-27.0.1-24A446/sheng_ipados27
+            if [ -f "$out/tree/kits/XnuPrelink/kc_image.py" ]; then
+              echo '===== exact prelink layout'
+              PYTHONPATH="$out/tree/kits/XnuPrelink" python3 scripts/diagnose-prelink-layout.py ../UniXNU || true
+            fi
             for f in "$out"/logs/component-RamBlock.log "$out"/logs/archive-08-build-sheng-source-storage.log "$out"/logs/archive-19-build-gop-legacy-display-27.log; do
               if [ -f "$f" ]; then echo "===== $f"; tail -160 "$f"; fi
             done
