@@ -12,8 +12,8 @@ root = Path(sys.argv[1])   # the UniXNU checkout (out/ lives here)
 profile = root / 'out/sheng/ipados-27.0.1-24A446/sheng_ipados27/tree'
 native_path = profile / 'build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/mach.development.bcm2837.unstripped.noctf'
 cache_path = next((root / 'out/ipsw').glob('*/kernelcache.decompressed'))
-cache = Image(cache_path)
-native = Image(native_path)
+cache = Image(cache_path.read_bytes())
+native = Image(native_path.read_bytes())
 print('COLLECTION')
 for s in cache.segments:
     print(s['name'], hex(s['va']), hex(s['size']), 'file', hex(s.get('filesize', 0)))
