@@ -149,6 +149,11 @@ jobs:
       - name: prepare firmware inputs
         working-directory: device
         run: python3 scripts/extract-files.py
+      - name: guard macOS-only pager close hook
+        working-directory: UniXNU
+        run: |
+          git submodule update --init --recursive -- drivers/Adreno740
+          python3 ../device/scripts/guard-adreno-pager-close.py .
       - name: verify selected component sources
         working-directory: UniXNU
         run: |
