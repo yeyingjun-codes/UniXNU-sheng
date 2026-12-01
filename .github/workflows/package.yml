@@ -211,6 +211,8 @@ jobs:
               echo '===== exact prelink layout'
               PYTHONPATH="$out/tree/kits/XnuPrelink" python3 scripts/diagnose-prelink-layout.py ../UniXNU || true
             fi
+            [ -d "$out/tree" ] || true
+            find "$out" -maxdepth 3 -name 'kc_image.py' -o -maxdepth 3 -name 'kernelcache.decompressed' 2>/dev/null | head -5
             for f in "$out"/logs/component-RamBlock.log "$out"/logs/archive-08-build-sheng-source-storage.log "$out"/logs/archive-19-build-gop-legacy-display-27.log; do
               if [ -f "$f" ]; then echo "===== $f"; tail -160 "$f"; fi
             done

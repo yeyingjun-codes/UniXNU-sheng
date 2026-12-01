@@ -8,8 +8,9 @@ from pathlib import Path
 import sys
 from kc_image import Image
 
-root = Path(sys.argv[1])
-native_path = root / 'build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/mach.development.bcm2837.unstripped.noctf'
+root = Path(sys.argv[1])   # the UniXNU checkout (out/ lives here)
+profile = root / 'out/sheng/ipados-27.0.1-24A446/sheng_ipados27/tree'
+native_path = profile / 'build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/mach.development.bcm2837.unstripped.noctf'
 cache_path = next((root / 'out/ipsw').glob('*/kernelcache.decompressed'))
 cache = Image(cache_path)
 native = Image(native_path)
