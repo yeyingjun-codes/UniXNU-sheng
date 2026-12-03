@@ -152,8 +152,10 @@ jobs:
         run: |
           git submodule update --init kits/XnuPrelink
           test "$(git -C kits/XnuPrelink rev-parse HEAD)" = 34c80648e10bb08c13c44502e165fab37342049f
-          git -C kits/XnuPrelink apply --check ../../device/patches/prelink-expanded-native-layout.patch
-          git -C kits/XnuPrelink apply ../../device/patches/prelink-expanded-native-layout.patch
+          patch="$GITHUB_WORKSPACE/device/patches/prelink-expanded-native-layout.patch"
+          test -f "$patch" || { echo "prelink layout patch missing: $patch"; ls "$GITHUB_WORKSPACE"; exit 1; }
+          git -C kits/XnuPrelink apply --check "$patch"
+          git -C kits/XnuPrelink apply "$patch"
           python3 -m unittest discover -s kits/XnuPrelink -p 'test_*.py'
       - name: prepare firmware inputs
         working-directory: device
