@@ -126,7 +126,9 @@ uint64_t counterMs(uint64_t ticks) {
     __asm__ volatile("mrs %0, cntfrq_el0" : "=r"(hz));
     return hz ? ticks / (hz / 1000) : 0;
 }
+#endif
 
+#if defined(XNU_TARGET_OS_OSX) && XNU_TARGET_OS_OSX
 IOReturn sleepWake(void *, void *, natural_t message, IOService *, void *, vm_size_t) {
     IOPMrootDomain *root = IOService::getPMRootDomain();
     switch (message) {

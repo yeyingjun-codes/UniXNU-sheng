@@ -49,6 +49,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: UniXNU/uefi-sheng
+          ref: addfb9e4ca0ae96720cf3ebbe5a0247a77849e48 # PR #10: 8/12/16 GiB memory map, avoids 0x8B9D00000 abort
           path: uefi-sheng
           submodules: recursive
       - name: tools
