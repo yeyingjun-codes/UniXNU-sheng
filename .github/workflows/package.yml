@@ -147,15 +147,14 @@ jobs:
               subprocess.run(['git', '-C', str(target), 'sparse-checkout', 'set', '--no-cone', *source['paths']], check=True)
           PY
           bash drivers/Ath12kWifi/tools/fetch-sources.sh
-      - name: select prelink layout fix
+      - name: verify prelink kit
         working-directory: UniXNU
         run: |
+          # The qualified path needs no layout patch: -Os keeps native code inside
+          # the collection's reserved space (issue #143). Applying the expanded-layout
+          # patch relocates __DATA and fails with 'Root mappings overlap'.
           git submodule update --init kits/XnuPrelink
           test "$(git -C kits/XnuPrelink rev-parse HEAD)" = 34c80648e10bb08c13c44502e165fab37342049f
-          patch="$GITHUB_WORKSPACE/device/patches/prelink-expanded-native-layout.patch"
-          test -f "$patch" || { echo "prelink layout patch missing: $patch"; ls "$GITHUB_WORKSPACE"; exit 1; }
-          git -C kits/XnuPrelink apply --check "$patch"
-          git -C kits/XnuPrelink apply "$patch"
           python3 -m unittest discover -s kits/XnuPrelink -p 'test_*.py'
       - name: prepare firmware inputs
         working-directory: device
