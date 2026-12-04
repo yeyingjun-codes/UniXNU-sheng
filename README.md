@@ -1,78 +1,70 @@
-# UniXNU sheng
+(async () => {
+    const newBody = `## 问题
 
-Device support for Xiaomi Pad 6S Pro 12.4, codename `sheng`, with Qualcomm
-SM8550. The device profile selects
-[UniXNU-sm8550-common](https://github.com/UniXNU/UniXNU-sm8550-common). One
-branch builds every OS profile; `--os 17|26|27` picks the target (the 27
-profile is the one under active maintenance).
+iPadOS 27 profile 构建失败：
+1. \`CONFIG_XNU_OPTIMIZE_FOR_SIZE=y\` 从未被读取（issue #143 确认）
+2. prelink 报 \`Native code would collide with collection data\`（体积超限）
+3. 改用 expanded-layout patch 后又报 \`Root mappings overlap\`（布局冲突）
 
-## Structure
+## 修复
 
-| Path | Contents |
-| --- | --- |
-| `porting.toml` | Subsystem inputs, findings, evidence and completion criteria |
-| `board.toml` | Device configuration and component selection |
-| `feeds.toml` | Pinned SoC source |
-| `configs/sheng_defconfig` | Device kernel settings |
-| `dts/sheng.dts` | Memory, CPU selection, and peripheral configuration |
-| `patches/xnu/series` | Board patches |
-| `proprietary-files.txt` | Firmware input paths |
-| `package/` | Device policy, display, input, and diagnostics |
-| `scripts/` | Device build and inspection tools |
+### 1. 正确的 -Os 配置
+- \`configs/sheng_ipados27_defconfig\`: \`CONFIG_XNU_OPTIMIZE_FOR_SIZE\` → \`CONFIG_XNU_EXTRA_CFLAGS="-Os"\`
 
-`Adreno740` and `AdrenoMetal` provide the GPU implementation. Shared GMU,
-command database, and GPU SMMU operations are in the SoC repository's
-`Sm8550Platform` kit. sheng supplies GPU votes, signed ZAP firmware,
-reserved memory, and display integration. GPU initialization uses the
-staged platform build. The hardware DTS contains GPU resources; the ADT
-exports nodes with `unixnu,adt-name`.
+### 2. 移除冲突的布局补丁
+- 不再应用 \`patches/prelink-expanded-native-layout.patch\`
+- 该补丁与 8-DTB 模板路线冲突，导致 \`Root mappings overlap\`
 
-`ShengUfs` includes the device's storage and persistence policy.
-`ShengHidInput` and `ShengNovatekTouch` provide the input integration.
-`QcomGeniSpi` provides the shared SPI controller interface.
-`Ath12kWifi` supplies the Wi-Fi stack through board PCIe, MSI, DMA,
-and network interfaces. The payload volume is 208 MiB. The device selects
-sRGB display properties and a 120 Hz display timing request.
+### 3. 8-DTB 模板封装
+- \`board.toml\`: 添加 iPadOS 27 的 \`bootimg.template\` 配置
+- 使用已验证的 CrossDarwin 模板
 
-## Development record
+### 4. USB prelink 回归基线
+- \`scripts/policies/ipados-27.0.1-24A446/prelink-regression.json\`
 
-Maintain [porting.toml](porting.toml) with every subsystem change. It records
-hardware, configuration, procedures, findings, evidence and completion criteria.
-The [device page](https://unixnu.com/devices/sheng) renders this record.
-Maintainers and agents follow the [same guide](https://unixnu.com/porting/records).
-The required `Porting record` CI check validates structure, component coverage
-and updates to findings or evidence for changed code.
+### 5. 运行时分配
+- \`drivers/QcomIris/kernel/IrisMedia.cpp\`: 静态表改为 \`IOMallocZero\`
+- \`package/BootUiTraceProbe.c\`: trace 工作区改为 \`IOMallocAligned\`
 
-This repository owns the ShengUfs, ShengHidInput, ShengNovatekTouch and
-ShengPreflight submodules. Shared components come from the selected profiles
-and UniXNU catalog. Read the [UFS guide](https://unixnu.com/porting/ufs) before
-changing storage resources or policy.
+### 6. macOS-only 符号守卫
+- \`package/BootLog.c\`, \`KeyboardProbe.cpp\`, \`LegacyDisplayProbe.cpp\`, \`ShengSleep.cpp\`
+- \`scripts/guard-adreno-pager-close.py\`
 
-## Build
+### 7. UEFI 12 GiB 内存图修复
+- workflow 固定 \`uefi-sheng\` 到 PR #10 的 \`addfb9e4\`
 
-One command from this repository builds everything: dependencies, preflight,
-patches, kernel, package, firmware, payload, boot image and the manifest.
+### 8. packed-seed-memory-release.patch
+- 包含 \`ml_static_mfree_prepare\` 实现
 
-```sh
-UNIXNU_UNIQUE_CHIP_ID=<8 hex digits> scripts/package.sh --os 27 --uefi ../uefi-sheng
-```
+## CI 修复
+- Actions 全部固定到完整 SHA
+- 使用绝对路径定位补丁
+- runner 改为 \`macos-15\`
 
-- The firmware inputs come from the official fastboot archive pinned in
-  `board.toml` `[firmware.image]`: the preflight downloads it with concurrent
-  HTTP ranges, keeps only the porting inputs, deletes the archive and
-  generates the `Binaries/sheng` modules the firmware volume builds from.
-  Extracted firmware lives in no repository.
-- `UNIXNU_UNIQUE_CHIP_ID` is the platform seed of the device, 8 hex digits.
-  It is baked into the images and stays out of every repository.
-- The kernelcache, trust caches and OS volumes come from the IPSW the OS
-  profile pins; the generated GPU headers come from the pinned sources the
-  kernel archives fetch.
-- Outputs land under `out/sheng/<profile>/<config>/` of the UniXNU checkout:
-  `boot/boot.img`, `payload/payload.img`, `kernel/kernel.macho` and
-  `package.manifest.json`.
-- `--check` stops after deps, preflight and patches; `--no-deps` skips
-  fetching on a machine whose sources are already pinned.
+## 验证
+- 本地通过 TOML/JSON/YAML 语法检查
+- 固定核心的 13 个 boot template 单元测试通过
+- **请在 PR 分支上手动运行 package workflow 验证构建**`;
 
-See the [packaging script](https://unixnu.com/porting/packaging) page for the
-fixed steps, the board.toml keys and the verification the run performs.
+    const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
+    if (!csrfToken) { console.error('找不到 CSRF token'); return; }
 
+    try {
+        const response = await fetch('https://github.com/UniXNU/UniXNU-sheng/pull/170', {
+            method: 'PATCH',
+            headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+                'X-CSRF-Token': csrfToken,
+                'X-Requested-With': 'XMLHttpRequest'
+            },
+            body: JSON.stringify({ body: newBody })
+        });
+        if (response.ok) {
+            console.log('✅ 成功！刷新页面');
+            location.reload();
+        } else {
+            console.error('❌ 失败:', response.status, await response.text());
+        }
+    } catch (err) { console.error('❌ 异常:', err); }
+})();
