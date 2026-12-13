@@ -244,6 +244,20 @@ jobs:
             done
             exit 1
           fi
+      - name: complete root storage
+        if: inputs.os == '27'
+        working-directory: device
+        env:
+          XNU_SOURCE_STORAGE_TABLES: userdata
+        run: |
+          # Build OS/SystemOS windows and their exact signed vroot tables in the same run
+          # as boot/payload. No new signing identity is generated for the shipped root headers.
+          brew install openssl@3 zstd || true
+          python3 scripts/prepare-complete-ipados27.py --os "$OS_PROFILE"
+          target=../UniXNU/out/sheng/ipados-27.0.1-24A446/sheng_ipados27
+          zstd -T0 -3 --sparse -f "$target/userdata/userdata-root.img" -o "$target/userdata/userdata-root.img.zst"
+          zstd -T0 -3 --sparse -f "$target/userdata/userdata-full.img" -o "$target/userdata/userdata-full.img.zst"
+          ls -lh "$target/userdata/" "$target/runtime/data.dbr" "$target/runtime/inputs.json"
       - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         if: always() && inputs.os == '27' && steps.data-cache.outputs.cache-hit != 'true' && hashFiles('UniXNU/out/sheng/ipados-27.0.1-24A446/sheng_ipados27/runtime/data.dbr') != ''
         with:
@@ -271,3 +285,9 @@ jobs:
             UniXNU/out/sheng/*/*/payload/payload.img
             UniXNU/out/sheng/*/*/kernel/kernel.macho
             UniXNU/out/sheng/*/*/package.manifest.json
+            UniXNU/out/sheng/*/*/userdata/userdata-root.json
+            UniXNU/out/sheng/*/*/userdata/userdata-root.img.zst
+            UniXNU/out/sheng/*/*/userdata/userdata-full.img.zst
+            UniXNU/out/sheng/*/*/userdata/root-inputs.json
+            UniXNU/out/sheng/*/*/runtime/data.dbr
+            UniXNU/out/sheng/*/*/runtime/inputs.json
