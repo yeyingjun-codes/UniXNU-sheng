@@ -113,7 +113,9 @@ def main():
     parser.add_argument('--os', default='27')
     args = parser.parse_args()
     cli = cli_parser()
-    ctx_args = cli.parse_args(['--device', str(DEVICE), '--os', args.os, 'build', 'userdata'])
+    # unixnu's common options belong to the subparser, not the top-level parser:
+    # `build ... -D DEVICE --os 27` is valid; `--device ... build` is not.
+    ctx_args = cli.parse_args(['build', 'userdata', '-D', str(DEVICE), '--os', args.os])
     ctx = Context(ctx_args)
     ctx.refuse_example()
     profile = ctx.work.parent.name
