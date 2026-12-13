@@ -67,8 +67,10 @@ def rebuild_signed_table(policy, raw, tree):
     anchor = (policy / 'trusted-key.bin').read_bytes()
     if len(header) != 544 or len(anchor) != 395:
         raise SystemExit(f'{policy}: incomplete signed header or public anchor')
+    # The 544-byte policy is a 160-byte signed header followed by a 384-byte RSA signature.
+    # Hash-table metadata lives only in the first 160 bytes; do not unpack the signature.
     (magic, version, header_bytes, block_bytes, reserved, image_bytes, count,
-     volume, expected_image, expected_table, expected_anchor, generation) = HEADER.unpack(header)
+     volume, expected_image, expected_table, expected_anchor, generation) = HEADER.unpack(header[:HEADER.size])
     if magic != b'VROOT01\0' or version != 1 or header_bytes != 160 or block_bytes != 4096 or reserved:
         raise SystemExit(f'{policy}: unsupported signed header')
     if raw.stat().st_size != image_bytes or count != (image_bytes + 4095) // 4096:
