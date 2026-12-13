@@ -43,10 +43,12 @@ concurrency:
 
 jobs:
   package:
-    # macos-26 arm64 sat in the queue for 15 minutes and was cancelled four times
-    # on 2026-12-03; macos-15 arm64 is a separate pool and still carries the
-    # iphoneos SDK this build needs.
-    runs-on: macos-15
+    # The official UniXNU macOS workflow pins macos-26 + Xcode 26.6.
+    # macos-15 falls back to Xcode 16.4, whose arm64e target selects LLSC
+    # and trips sched_clutch.c's "Expecting CAS implementation" guard.
+    runs-on: macos-26
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
     timeout-minutes: 360
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -169,23 +171,12 @@ jobs:
           git submodule update --init kits/XnuPrelink
           test "$(git -C kits/XnuPrelink rev-parse HEAD)" = 34c80648e10bb08c13c44502e165fab37342049f
           python3 -m unittest discover -s kits/XnuPrelink -p 'test_*.py'
-      - name: pin BCM2837 atomic architecture
-        working-directory: UniXNU
+      - name: verify toolchain
         run: |
-          # BCM2837 is a generic arm64e target. Xcode 16.4's default target does
-          # not define __ARM_ARCH_8_2__, selecting LLSC and tripping XNU's own
-          # sched_clutch.c "Expecting CAS implementation" guard. Keep the exact
-          # pinned tree but select its ARMv8.2-A CAS implementation explicitly.
-          python3 - <<'PY'
-          from pathlib import Path
-          p = Path('patches/xnu-12377/bcm2837-machine-config.patch')
-          s = p.read_text()
-          old = '+MACHINE_FLAGS_ARM64_BCM2837 = -DARM64_BOARD_CONFIG_BCM2837\n'
-          new = '+MACHINE_FLAGS_ARM64_BCM2837 = -DARM64_BOARD_CONFIG_BCM2837 -march=armv8.2-a\n'
-          assert s.count(old) == 1, 'unexpected BCM2837 machine flag in pinned patch'
-          p.write_text(s.replace(old, new))
-          PY
-          grep -F 'MACHINE_FLAGS_ARM64_BCM2837' patches/xnu-12377/bcm2837-machine-config.patch
+          test -d "$DEVELOPER_DIR"
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-path
+          clang --version
       - name: prepare firmware inputs
         working-directory: device
         run: python3 scripts/extract-files.py
