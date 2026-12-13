@@ -139,7 +139,7 @@ def main():
         expected_uuid = ctx.board['root'][name.lower() + '_volume_uuid']
         raw = raw_volume(source, window['component'], name, expected)
         work = rebuild_signed_table(policy, raw, tree)
-        objects += ['--object', f'{name}.vroot={work / "hashes.bin"}']
+        objects.append(f'{name}.vroot={work / "hashes.bin"}')
         windows.append(dict(name=name, raw=str(raw), sha256=expected, volume_uuid=expected_uuid))
     ctx.args.object = objects
     image = userdata.build(ctx)
